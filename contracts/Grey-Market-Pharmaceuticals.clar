@@ -7,9 +7,11 @@
 (define-constant ERR_PRESCRIPTION_EXPIRED (err u410))
 (define-constant ERR_ALREADY_DISPENSED (err u411))
 (define-constant ERR_INVALID_BATCH (err u412))
+(define-constant ERR_BATCH_RECALLED (err u413))
 
 (define-data-var next-prescription-id uint u1)
 (define-data-var next-batch-id uint u1)
+(define-data-var next-recall-id uint u1)
 
 (define-map registered-doctors principal bool)
 (define-map registered-manufacturers principal bool)
@@ -56,6 +58,23 @@
 )
 
 (define-map batch-event-counters uint uint)
+
+(define-map medicine-recalls
+  uint
+  {
+    batch-id: uint,
+    manufacturer: principal,
+    reason: (string-ascii 200),
+    severity: (string-ascii 20),
+    recalled-at: uint,
+    affected-quantity: uint,
+    active: bool
+  }
+)
+
+(define-map batch-recall-status uint uint)
+(define-map patient-prescription-counts principal uint)
+(define-map patient-prescriptions {patient: principal, index: uint} uint)
 
 (define-public (register-doctor (doctor principal))
   (begin
@@ -106,7 +125,12 @@
       dispensed: false,
       pharmacy: none
     })
-    
+
+    (let ((current-count (default-to u0 (map-get? patient-prescription-counts patient))))
+      (map-set patient-prescriptions {patient: patient, index: current-count} prescription-id)
+      (map-set patient-prescription-counts patient (+ current-count u1))
+    )
+
     (var-set next-prescription-id (+ prescription-id u1))
     (ok prescription-id)
   )
@@ -205,6 +229,7 @@
     (asserts! (is-eq (get medication prescription) (get medication batch)) ERR_INVALID_PARAMS)
     (asserts! (<= dispensed-quantity (get quantity prescription)) ERR_INVALID_PARAMS)
     (asserts! (get active batch) ERR_INVALID_BATCH)
+    (asserts! (is-none (map-get? batch-recall-status batch-id)) ERR_BATCH_RECALLED)
     (asserts! (<= (+ (get distributed-quantity batch) dispensed-quantity) (get quantity batch)) ERR_INVALID_PARAMS)
     
     (map-set prescriptions prescription-id
@@ -238,16 +263,48 @@
 )
 
 (define-public (deactivate-batch (batch-id uint))
-  (let 
+  (let
     (
       (batch (unwrap! (map-get? medicine-batches batch-id) ERR_NOT_FOUND))
     )
     (asserts! (is-eq tx-sender (get manufacturer batch)) ERR_NOT_AUTHORIZED)
-    
+
     (map-set medicine-batches batch-id
       (merge batch { active: false })
     )
     (ok true)
+  )
+)
+
+(define-public (initiate-medicine-recall
+  (batch-id uint)
+  (reason (string-ascii 200))
+  (severity (string-ascii 20))
+  (affected-quantity uint)
+)
+  (let
+    (
+      (batch (unwrap! (map-get? medicine-batches batch-id) ERR_NOT_FOUND))
+      (recall-id (var-get next-recall-id))
+      (current-time stacks-block-height)
+    )
+    (asserts! (is-eq tx-sender (get manufacturer batch)) ERR_NOT_AUTHORIZED)
+    (asserts! (> affected-quantity u0) ERR_INVALID_PARAMS)
+    (asserts! (<= affected-quantity (get quantity batch)) ERR_INVALID_PARAMS)
+
+    (map-set medicine-recalls recall-id {
+      batch-id: batch-id,
+      manufacturer: tx-sender,
+      reason: reason,
+      severity: severity,
+      recalled-at: current-time,
+      affected-quantity: affected-quantity,
+      active: true
+    })
+
+    (map-set batch-recall-status batch-id recall-id)
+    (var-set next-recall-id (+ recall-id u1))
+    (ok recall-id)
   )
 )
 
@@ -257,6 +314,10 @@
 
 (define-read-only (get-medicine-batch (batch-id uint))
   (map-get? medicine-batches batch-id)
+)
+
+(define-read-only (get-medicine-recall (recall-id uint))
+  (map-get? medicine-recalls recall-id)
 )
 
 (define-read-only (get-supply-chain-event (batch-id uint) (event-id uint))
@@ -276,13 +337,13 @@
 )
 
 (define-read-only (verify-prescription-authenticity (prescription-id uint))
-  (let 
+  (let
     (
       (prescription (unwrap! (map-get? prescriptions prescription-id) ERR_NOT_FOUND))
       (current-time stacks-block-height)
     )
     (ok {
-      valid: (and 
+      valid: (and
         (< current-time (get expires-at prescription))
         (not (get dispensed prescription))
       ),
@@ -294,13 +355,13 @@
 )
 
 (define-read-only (verify-batch-authenticity (batch-id uint))
-  (let 
+  (let
     (
       (batch (unwrap! (map-get? medicine-batches batch-id) ERR_NOT_FOUND))
       (current-time stacks-block-height)
     )
     (ok {
-      valid: (and 
+      valid: (and
         (get active batch)
         (< current-time (get expiry-date batch))
       ),
@@ -312,22 +373,29 @@
 )
 
 (define-read-only (get-batch-supply-chain (batch-id uint))
-  (let 
+  (let
     (
       (event-count (default-to u0 (map-get? batch-event-counters batch-id)))
     )
     (ok {
       batch-id: batch-id,
       total-events: event-count,
-      batch-exists: (is-some (map-get? medicine-batches batch-id))
+      exists: (is-some (map-get? medicine-batches batch-id))
     })
   )
 )
+(define-read-only (get-patient-prescription-count (patient principal))
+  (default-to u0 (map-get? patient-prescription-counts patient))
+)
+
+(define-read-only (get-patient-prescription-by-index (patient principal) (index uint))
+  (map-get? patient-prescriptions {patient: patient, index: index})
+)
 
 (define-read-only (get-next-prescription-id)
-  (ok (var-get next-prescription-id))
+  (var-get next-prescription-id)
 )
 
 (define-read-only (get-next-batch-id)
-  (ok (var-get next-batch-id))
+  (var-get next-batch-id)
 )
