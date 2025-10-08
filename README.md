@@ -11,6 +11,7 @@ Grey Market Pharmaceuticals is a Clarity smart contract that creates an immutabl
 - 🔍 **Counterfeit Detection**: Verify authenticity of medicines and prescriptions
 - ⏰ **Expiration Management**: Automatic validation of medicine and prescription expiry
 - 👥 **Role-based Access**: Separate permissions for doctors, manufacturers, and pharmacies
+- 🚨 **Adverse Event Reporting**: Pharmacies can report medication side effects for enhanced safety monitoring
 
 ## 🚀 Quick Start
 
@@ -94,12 +95,25 @@ Pharmacies dispense prescriptions against verified batches:
 ```clarity
 (contract-call? .Grey-Market-Pharmaceuticals dispense-prescription
   u1   ;; Prescription ID
-  u1   ;; Batch ID  
+  u1   ;; Batch ID
   u20  ;; Dispensed quantity
 )
 ```
 
-## 🔍 Verification Functions
+### 6. 🚨 Report Adverse Events
+
+Pharmacies can report adverse events for dispensed medications:
+
+```clarity
+(contract-call? .Grey-Market-Pharmaceuticals report-adverse-event
+  u1                          ;; Prescription ID
+  u1                          ;; Batch ID
+  "Severe allergic reaction"  ;; Description
+  "High"                      ;; Severity
+)
+```
+
+## � Verification Functions
 
 ### Check Prescription Authenticity
 ```clarity
@@ -168,3 +182,28 @@ This project is licensed under the MIT License.
 ---
 
 *Fighting counterfeit medicines, one block at a time* 💪
+
+## 🛡️ Patient Consent Management
+
+Empower patients with control over their prescription data privacy. This feature allows patients to grant or revoke consent for third parties to access their prescription information, ensuring compliance with data protection regulations and enhancing trust in the system.
+
+### Grant Consent
+Patients can authorize third parties to access their data:
+
+```clarity
+(contract-call? .Grey-Market-Pharmaceuticals grant-patient-consent 'SP1THIRDPARTY123...)
+```
+
+### Revoke Consent
+Patients can withdraw access permissions at any time:
+
+```clarity
+(contract-call? .Grey-Market-Pharmaceuticals revoke-patient-consent 'SP1THIRDPARTY123...)
+```
+
+### Check Consent Status
+Verify if a patient has granted consent to a specific third party:
+
+```clarity
+(contract-call? .Grey-Market-Pharmaceuticals check-patient-consent 'SP1PATIENT123... 'SP1THIRDPARTY123...)
+```

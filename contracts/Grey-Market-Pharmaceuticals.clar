@@ -399,3 +399,71 @@
 (define-read-only (get-next-batch-id)
   (var-get next-batch-id)
 )
+
+(define-data-var next-adverse-event-id uint u1)
+
+(define-map adverse-events
+  uint
+  {
+    prescription-id: uint,
+    batch-id: uint,
+    pharmacy: principal,
+    description: (string-ascii 200),
+    severity: (string-ascii 20),
+    reported-at: uint
+  }
+)
+
+(define-public (report-adverse-event
+  (prescription-id uint)
+  (batch-id uint)
+  (description (string-ascii 200))
+  (severity (string-ascii 20))
+)
+  (let
+    (
+      (event-id (var-get next-adverse-event-id))
+      (prescription (unwrap! (map-get? prescriptions prescription-id) ERR_NOT_FOUND))
+      (batch (unwrap! (map-get? medicine-batches batch-id) ERR_NOT_FOUND))
+      (current-time stacks-block-height)
+    )
+    (asserts! (default-to false (map-get? registered-pharmacies tx-sender)) ERR_NOT_AUTHORIZED)
+    (asserts! (get dispensed prescription) ERR_INVALID_PARAMS)
+    (asserts! (is-eq (some tx-sender) (get pharmacy prescription)) ERR_NOT_AUTHORIZED)
+    (asserts! (is-eq (get medication prescription) (get medication batch)) ERR_INVALID_PARAMS)
+
+    (map-set adverse-events event-id {
+      prescription-id: prescription-id,
+      batch-id: batch-id,
+      pharmacy: tx-sender,
+      description: description,
+      severity: severity,
+      reported-at: current-time
+    })
+
+    (var-set next-adverse-event-id (+ event-id u1))
+    (ok event-id)
+  )
+)
+
+(define-read-only (get-adverse-event (event-id uint))
+  (map-get? adverse-events event-id)
+)
+
+(define-read-only (get-next-adverse-event-id)
+  (var-get next-adverse-event-id)
+)
+
+(define-map patient-consents {patient: principal, third-party: principal} bool)
+
+(define-public (grant-patient-consent (third-party principal))
+  (ok (map-set patient-consents {patient: tx-sender, third-party: third-party} true))
+)
+
+(define-public (revoke-patient-consent (third-party principal))
+  (ok (map-delete patient-consents {patient: tx-sender, third-party: third-party}))
+)
+
+(define-read-only (check-patient-consent (patient principal) (third-party principal))
+  (default-to false (map-get? patient-consents {patient: patient, third-party: third-party}))
+)
