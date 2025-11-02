@@ -401,6 +401,7 @@
 )
 
 (define-data-var next-adverse-event-id uint u1)
+(define-data-var next-refill-request-id uint u1)
 
 (define-map adverse-events
   uint
@@ -411,6 +412,17 @@
     description: (string-ascii 200),
     severity: (string-ascii 20),
     reported-at: uint
+  }
+)
+
+(define-map refill-requests
+  uint
+  {
+    patient: principal,
+    original-prescription-id: uint,
+    requested-quantity: uint,
+    status: (string-ascii 20),
+    requested-at: uint
   }
 )
 
@@ -466,4 +478,71 @@
 
 (define-read-only (check-patient-consent (patient principal) (third-party principal))
   (default-to false (map-get? patient-consents {patient: patient, third-party: third-party}))
+)
+
+(define-public (request-prescription-refill
+  (original-prescription-id uint)
+  (requested-quantity uint)
+)
+  (let
+    (
+      (prescription (unwrap! (map-get? prescriptions original-prescription-id) ERR_NOT_FOUND))
+      (request-id (var-get next-refill-request-id))
+      (current-time stacks-block-height)
+    )
+    (asserts! (is-eq tx-sender (get patient prescription)) ERR_NOT_AUTHORIZED)
+    (asserts! (> requested-quantity u0) ERR_INVALID_PARAMS)
+    (asserts! (<= requested-quantity (get quantity prescription)) ERR_INVALID_PARAMS)
+
+    (map-set refill-requests request-id {
+      patient: tx-sender,
+      original-prescription-id: original-prescription-id,
+      requested-quantity: requested-quantity,
+      status: "pending",
+      requested-at: current-time
+    })
+
+    (var-set next-refill-request-id (+ request-id u1))
+    (ok request-id)
+  )
+)
+
+(define-public (approve-refill-request (request-id uint))
+  (let
+    (
+      (request (unwrap! (map-get? refill-requests request-id) ERR_NOT_FOUND))
+      (prescription (unwrap! (map-get? prescriptions (get original-prescription-id request)) ERR_NOT_FOUND))
+    )
+    (asserts! (is-eq tx-sender (get doctor prescription)) ERR_NOT_AUTHORIZED)
+    (asserts! (is-eq (get status request) "pending") ERR_INVALID_PARAMS)
+
+    (map-set refill-requests request-id
+      (merge request { status: "approved" })
+    )
+    (ok true)
+  )
+)
+
+(define-public (reject-refill-request (request-id uint))
+  (let
+    (
+      (request (unwrap! (map-get? refill-requests request-id) ERR_NOT_FOUND))
+      (prescription (unwrap! (map-get? prescriptions (get original-prescription-id request)) ERR_NOT_FOUND))
+    )
+    (asserts! (is-eq tx-sender (get doctor prescription)) ERR_NOT_AUTHORIZED)
+    (asserts! (is-eq (get status request) "pending") ERR_INVALID_PARAMS)
+
+    (map-set refill-requests request-id
+      (merge request { status: "rejected" })
+    )
+    (ok true)
+  )
+)
+
+(define-read-only (get-refill-request (request-id uint))
+  (map-get? refill-requests request-id)
+)
+
+(define-read-only (get-next-refill-request-id)
+  (var-get next-refill-request-id)
 )

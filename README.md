@@ -207,3 +207,38 @@ Verify if a patient has granted consent to a specific third party:
 ```clarity
 (contract-call? .Grey-Market-Pharmaceuticals check-patient-consent 'SP1PATIENT123... 'SP1THIRDPARTY123...)
 ```
+
+## 🔄 Patient Refill Request System
+
+Streamline prescription management with an automated refill request workflow. Patients can submit refill requests directly through the blockchain, enabling doctors to efficiently review and approve or reject requests, reducing administrative overhead and improving medication adherence.
+
+### Request Refill
+Patients initiate refill requests for their existing prescriptions:
+
+```clarity
+(contract-call? .Grey-Market-Pharmaceuticals request-prescription-refill
+  u1   ;; Original prescription ID
+  u10  ;; Requested quantity
+)
+```
+
+### Approve Refill Request
+Doctors review and approve pending refill requests:
+
+```clarity
+(contract-call? .Grey-Market-Pharmaceuticals approve-refill-request u1)
+```
+
+### Reject Refill Request
+Doctors can reject refill requests when medically inappropriate:
+
+```clarity
+(contract-call? .Grey-Market-Pharmaceuticals reject-refill-request u1)
+```
+
+### Check Refill Request Status
+Query the status of any refill request:
+
+```clarity
+(contract-call? .Grey-Market-Pharmaceuticals get-refill-request u1)
+```
