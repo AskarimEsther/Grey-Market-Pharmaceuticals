@@ -546,3 +546,51 @@
 (define-read-only (get-next-refill-request-id)
   (var-get next-refill-request-id)
 )
+
+(define-data-var next-feedback-id uint u1)
+
+(define-map medication-feedbacks
+  uint
+  {
+    prescription-id: uint,
+    patient: principal,
+    rating: uint,
+    comment: (string-ascii 200),
+    submitted-at: uint
+  }
+)
+
+(define-public (submit-medication-feedback
+  (prescription-id uint)
+  (rating uint)
+  (comment (string-ascii 200))
+)
+  (let
+    (
+      (feedback-id (var-get next-feedback-id))
+      (prescription (unwrap! (map-get? prescriptions prescription-id) ERR_NOT_FOUND))
+      (current-time stacks-block-height)
+    )
+    (asserts! (is-eq tx-sender (get patient prescription)) ERR_NOT_AUTHORIZED)
+    (asserts! (get dispensed prescription) ERR_INVALID_PARAMS)
+    (asserts! (<= rating u5) ERR_INVALID_PARAMS)
+    (asserts! (> rating u0) ERR_INVALID_PARAMS)
+    (map-set medication-feedbacks feedback-id {
+      prescription-id: prescription-id,
+      patient: tx-sender,
+      rating: rating,
+      comment: comment,
+      submitted-at: current-time
+    })
+    (var-set next-feedback-id (+ feedback-id u1))
+    (ok feedback-id)
+  )
+)
+
+(define-read-only (get-medication-feedback (feedback-id uint))
+  (map-get? medication-feedbacks feedback-id)
+)
+
+(define-read-only (get-next-feedback-id)
+  (var-get next-feedback-id)
+)

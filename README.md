@@ -242,3 +242,25 @@ Query the status of any refill request:
 ```clarity
 (contract-call? .Grey-Market-Pharmaceuticals get-refill-request u1)
 ```
+
+## 💬 Patient Medication Feedback System
+
+Elevate healthcare quality through direct patient insights with our innovative feedback mechanism. Patients can now share their experiences with dispensed medications, providing critical data for continuous improvement and proactive safety measures.
+
+### Submit Feedback
+Patients rate and comment on their medication experiences:
+
+```clarity
+(contract-call? .Grey-Market-Pharmaceuticals submit-medication-feedback
+  u1                          ;; Prescription ID
+  u5                          ;; Rating (1-5)
+  "Effective and well-tolerated" ;; Comment
+)
+```
+
+### Retrieve Feedback
+Access detailed feedback entries for analysis:
+
+```clarity
+(contract-call? .Grey-Market-Pharmaceuticals get-medication-feedback u1)
+```
